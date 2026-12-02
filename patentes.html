@@ -1,2 +1,235 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Listado de patentes</title><style>body{font:18px system-ui;background:#111827;color:#fff;max-width:550px;margin:auto;padding:20px}button,input{font:inherit;padding:14px;border-radius:10px;border:1px solid #64748b;box-sizing:border-box}button{background:#2563eb;color:white;width:100%;margin:6px 0}input[type=text]{width:100%;text-transform:uppercase}canvas{width:100%;touch-action:none;background:#222}li{padding:8px}small{color:#cbd5e1}button:disabled{opacity:.5}</style><h1>Listado de patentes</h1><p>Fotografiá la patente de cerca. Si hace falta, marcá con el dedo un rectángulo alrededor de las letras y números.</p><input id="foto" type="file" accept="image/*" capture="environment"><canvas id="cv" hidden></canvas><button id="leer" disabled>Transcribir foto</button><p id="estado" role="status"></p><input id="pat" type="text" placeholder="Texto de la patente" autocomplete="off"><button id="agregar">Agregar al listado</button><h2>Listado (<span id="total">0</span>)</h2><ol id="lista"></ol><button id="exportar">Exportar CSV</button><button id="copiar">Copiar listado</button><button id="limpiar">Nueva ronda / borrar listado</button><small>OCR gratuito en el dispositivo. Requiere internet para cargar el motor inicialmente. Revisá cada lectura antes de agregarla.</small><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script>
-const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');let original=document.createElement('canvas'),start=null,rect=null,worker=null,items=[];try{items=JSON.parse(localStorage.getItem('patentes-v1')||'[]')}catch{}function save(){try{localStorage.setItem('patentes-v1',JSON.stringify(items))}catch{$('estado').textContent='No se pudo guardar en este navegador.'}render()}function render(){$('lista').replaceChildren();items.forEach((v,i)=>{let li=document.createElement('li');li.textContent=v;let b=document.createElement('button');b.textContent='Quitar';b.style.cssText='width:auto;padding:4px 10px;margin-left:12px';b.onclick=()=>{items.splice(i,1);save()};li.append(b);$('lista').append(li)});$('total').textContent=items.length}render();function draw(){ctx.drawImage(original,0,0);if(rect){ctx.strokeStyle='#22c55e';ctx.lineWidth=Math.max(3,cv.width/200);ctx.strokeRect(...rect)}}$('foto').onchange=async()=>{let f=$('foto').files[0];if(!f)return;try{let im=await createImageBitmap(f);let s=Math.min(1,2400/Math.max(im.width,im.height));cv.width=original.width=Math.round(im.width*s);cv.height=original.height=Math.round(im.height*s);original.getContext('2d').drawImage(im,0,0,cv.width,cv.height);im.close();rect=null;cv.hidden=false;draw();$('leer').disabled=false;$('pat').value='';$('estado').textContent='Foto lista. Marcá el texto si es necesario.'}catch(e){$('estado').textContent='No se pudo abrir la foto.'}};function point(e){let r=cv.getBoundingClientRect();return [Math.max(0,Math.min(cv.width,(e.clientX-r.left)*cv.width/r.width)),Math.max(0,Math.min(cv.height,(e.clientY-r.top)*cv.height/r.height))]}cv.onpointerdown=e=>{start=point(e);cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!start)return;let p=point(e);rect=[Math.min(p[0],start[0]),Math.min(p[1],start[1]),Math.abs(p[0]-start[0]),Math.abs(p[1]-start[1])];draw()};cv.onpointerup=()=>{start=null;if(rect&&(rect[2]<10||rect[3]<10)){rect=null;draw()}};$('leer').onclick=async()=>{$('leer').disabled=true;$('foto').disabled=true;$('pat').value='';try{$('estado').textContent='Cargando lector…';if(!worker)worker=await Tesseract.createWorker('eng',1,{logger:m=>{$('estado').textContent=m.status==='recognizing text'?'Transcribiendo… '+Math.round(m.progress*100)+'%':'Preparando lector…'}});await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ',tessedit_pageseg_mode:'7'});let [x,y,w,h]=rect||[0,0,original.width,original.height];let c=document.createElement('canvas');let scale=Math.min(3,Math.max(1,900/w));c.width=Math.round(w*scale);c.height=Math.round(h*scale);let g=c.getContext('2d');g.filter='grayscale(1) contrast(1.5)';g.drawImage(original,x,y,w,h,0,0,c.width,c.height);let {data}=await worker.recognize(c);let t=data.text.trim().replace(/\s+/g,' ');if(t&&data.confidence>=55){$('pat').value=t;$('estado').textContent='Revisá la transcripción antes de agregar.'}else{$('estado').textContent='No se pudo leer con confianza. Recortá mejor o escribí el texto.'}}catch(e){$('estado').textContent='Error del lector. Verificá internet o ingresá el texto manualmente.'}finally{$('leer').disabled=false;$('foto').disabled=false}};$('agregar').onclick=()=>{let t=$('pat').value.trim().toUpperCase();if(!t)return;items.push(t);save();$('pat').value='';$('foto').value='';cv.hidden=true;$('leer').disabled=true;$('estado').textContent='Agregado. Tomá la siguiente foto.'};$('exportar').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeffPatente\r\n'+items.map(t=>'"'+t.replace(/"/g,'""')+'"').join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='patentes.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};$('copiar').onclick=async()=>{try{await navigator.clipboard.writeText(items.join('\n'));$('estado').textContent='Listado copiado.'}catch{prompt('Copiá el listado:',items.join('\n'))}};$('limpiar').onclick=()=>{if(confirm('¿Borrar el listado actual?')){items=[];save()}};</script></html>
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patentes Scan</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#fff;font-family:Arial,sans-serif}
+main{max-width:600px;margin:auto;padding:20px}
+h1{font-size:30px;text-align:center;margin-bottom:5px}
+h1 span{color:#22d3ee}
+.sub{text-align:center;color:#94a3b8;margin-bottom:25px}
+button{width:100%;border:0;border-radius:14px;padding:17px;font-size:16px;font-weight:bold;color:white;cursor:pointer;margin:6px 0}
+.camera{background:#0891b2;padding:28px;font-size:21px}
+.green{background:#059669}
+.secondary{background:#243449}
+.danger{background:#7f1d1d}
+.panel{background:#162235;border-radius:16px;padding:18px;margin:16px 0}
+.count{font-size:38px;color:#22d3ee;font-weight:bold;text-align:center}
+video{width:100%;border-radius:14px}
+input{width:100%;padding:16px;border:0;border-radius:10px;font-size:25px;text-align:center;text-transform:uppercase}
+#status{color:#67e8f9;text-align:center;padding:10px}
+.item{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #334155;padding:12px 0;font-size:20px}
+.item button{width:auto;padding:9px;background:#7f1d1d}
+[hidden]{display:none!important}
+small{color:#94a3b8}
+</style>
+</head>
+<body>
+<main>
+<h1>PATENTES <span>SCAN</span></h1>
+<div class="sub">Registro inteligente de vehículos</div>
+
+<div class="panel">
+<div style="text-align:center">Vehículos registrados</div>
+<div class="count" id="count">00</div>
+</div>
+
+<button class="camera" onclick="abrirCamara()">📷 ESCANEAR PATENTE</button>
+
+<div id="camara" hidden>
+<video id="video" autoplay playsinline muted></video>
+<small>Acercá la cámara hasta que la patente ocupe la mayor parte de la imagen.</small>
+<button class="secondary" onclick="linterna()">🔦 Linterna</button>
+<button class="camera" onclick="capturar()">Capturar patente</button>
+<button class="secondary" onclick="cerrarCamara()">Cerrar cámara</button>
+</div>
+
+<canvas id="canvas" hidden></canvas>
+<div id="status"></div>
+
+<div class="panel">
+<small>Confirmar o corregir patente</small>
+<input id="patente" placeholder="AB 123 CD" autocomplete="off">
+<button class="green" onclick="agregar()">✓ Registrar patente</button>
+</div>
+
+<div class="panel">
+<h3>Listado de vehículos</h3>
+<div id="lista"></div>
+</div>
+
+<button class="green" onclick="compartir()">Compartir listado</button>
+<button class="secondary" onclick="exportar()">Descargar CSV</button>
+<button class="danger" onclick="reiniciar()">Iniciar nuevo turno</button>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let datos=[];
+try{
+datos=JSON.parse(localStorage.getItem('patentesScan')||'[]');
+}catch(e){}
+let stream=null;
+let luz=false;
+let ocupado=false;
+let worker=null;
+
+function estado(t){
+$('status').textContent=t;
+}
+
+async function abrirCamara(){
+if(ocupado||stream)return;
+try{
+stream=await navigator.mediaDevices.getUserMedia({
+audio:false,
+video:{
+facingMode:{ideal:'environment'},
+width:{ideal:1920},
+height:{ideal:1080}
+}
+});
+$('video').srcObject=stream;
+$('camara').hidden=false;
+estado('Enfocá la patente');
+}catch(e){
+estado('No se pudo abrir la cámara. Revisá los permisos del navegador.');
+}
+}
+
+function cerrarCamara(){
+if(stream)stream.getTracks().forEach(t=>t.stop());
+stream=null;
+luz=false;
+$('video').srcObject=null;
+$('camara').hidden=true;
+}
+
+async function linterna(){
+if(!stream)return;
+try{
+const track=stream.getVideoTracks()[0];
+if(!track.getCapabilities().torch)throw Error();
+await track.applyConstraints({advanced:[{torch:!luz}]});
+luz=!luz;
+}catch(e){
+estado('Linterna no disponible en este navegador.');
+}
+}
+
+async function capturar(){
+if(ocupado||!stream)return;
+const v=$('video'),c=$('canvas');
+if(!v.videoWidth)return;
+ocupado=true;
+$('patente').value='';
+c.width=v.videoWidth;
+c.height=v.videoHeight;
+const ctx=c.getContext('2d');
+ctx.filter='grayscale(1) contrast(1.4)';
+ctx.drawImage(v,0,0,c.width,c.height);
+cerrarCamara();
+estado('Analizando imagen...');
+try{
+if(!worker){
+worker=await Tesseract.createWorker('eng',1,{
+logger:m=>{
+if(m.status==='recognizing text')
+estado('Leyendo patente: '+Math.round(m.progress*100)+'%');
+}
+});
+await worker.setParameters({
+tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ',
+tessedit_pageseg_mode:'11'
+});
+}
+const r=await worker.recognize(c);
+const texto=r.data.text.toUpperCase();
+const candidatos=texto.split('\n').map(t=>t.replace(/[^A-Z0-9]/g,'')).filter(t=>/^(?:[A-Z]{2}[0-9]{3}[A-Z]{2}|[A-Z]{3}[0-9]{3})$/.test(t));
+const unicos=[...new Set(candidatos)];
+if(unicos.length===1){
+$('patente').value=unicos[0];
+estado('Verificá la patente antes de registrarla.');
+}else{
+estado('Lectura no concluyente. Ingresá la patente manualmente o repetí la captura.');
+}
+}catch(e){
+estado('No se pudo completar la lectura. Podés ingresar la patente manualmente.');
+}finally{
+ocupado=false;
+}
+}
+
+function agregar(){
+const p=$('patente').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+if(!/^(?:[A-Z]{2}[0-9]{3}[A-Z]{2}|[A-Z]{3}[0-9]{3})$/.test(p)){
+estado('Revisá el formato de la patente.');
+return;
+}
+if(datos.some(d=>d.p===p)){
+estado('Esta patente ya está registrada.');
+return;
+}
+datos.push({p:p,fecha:new Date().toLocaleString('es-AR')});
+$('patente').value='';
+guardar();
+estado('✓ Patente registrada correctamente');
+}
+
+function guardar(){
+try{
+localStorage.setItem('patentesScan',JSON.stringify(datos));
+}catch(e){
+alert('No se pudo guardar en el dispositivo.');
+}
+mostrar();
+}
+
+function mostrar(){
+$('count').textContent=String(datos.length).padStart(2,'0');
+$('lista').innerHTML=datos.length?datos.map((d,i)=>`<div class="item"><div>${i+1}. ${d.p}<br><small>${d.fecha}</small></div><button onclick="eliminar(${i})">✕</button></div>`).join(''):'<small>No hay patentes registradas</small>';
+}
+
+function eliminar(i){
+if(confirm('¿Eliminar esta patente?')){
+datos.splice(i,1);
+guardar();
+}
+}
+
+async function compartir(){
+if(!datos.length)return estado('El listado está vacío.');
+const texto='PATENTES SCAN\n'+new Date().toLocaleDateString('es-AR')+'\n\n'+datos.map((d,i)=>(i+1)+'. '+d.p).join('\n')+'\n\nTotal: '+datos.length;
+if(navigator.share){
+try{await navigator.share({title:'Patentes Scan',text:texto});}catch(e){}
+}else{
+window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank');
+}
+}
+
+function exportar(){
+const csv='\uFEFFPatente;Fecha\n'+datos.map(d=>d.p+';'+d.fecha).join('\n');
+const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+const a=document.createElement('a');
+a.href=url;
+a.download='PatentesScan.csv';
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function reiniciar(){
+if(confirm('¿Borrar el listado e iniciar un nuevo turno?')){
+datos=[];
+guardar();
+estado('Nuevo turno iniciado');
+}
+}
+mostrar();
+</script>
+</body>
+</html>
